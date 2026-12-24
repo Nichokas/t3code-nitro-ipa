@@ -2,7 +2,7 @@ name: Build T3 Code Nitro IPA
 
 on:
   schedule:
-    - cron: "23 4 * * *"
+    - cron: "23 * * * *"
   workflow_dispatch:
     inputs:
       force:
