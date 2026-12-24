@@ -1,0 +1,198 @@
+name: Build T3 Code Nitro IPA
+
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Build even if this upstream commit already has a release
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: [.github/workflows/build.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build
+  cancel-in-progress: false
+
+jobs:
+  check:
+    # macOS minutes are free only on public repositories.
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.pick.outputs.sha }}
+      build: ${{ steps.pick.outputs.build }}
+      changed: ${{ steps.pick.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: pingdotgg/t3code
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+          path: upstream
+
+      # Upstream's own Nitro CD trigger paths decide which commits change the iOS app.
+      - id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          cd upstream
+          mapfile -t paths < <(sed -n '/^    paths:/,/^  [a-z_]*:/s/^      - //p' .github/workflows/mobile-nitro-cd.yml | grep -v '^\.github/' | sed 's|^|:(glob)|')
+          sha="$(git log -1 --format=%H -- "${paths[@]}")"
+          build="$(git rev-list --count "$sha")"
+          changed=true
+          if [ "$FORCE" != true ] && gh release view "build-$build" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            changed=false
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+          echo "Upstream commit $sha, build $build, changed=$changed" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    needs: check
+    if: needs.check.outputs.changed == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 120
+    env:
+      BUILD: ${{ needs.check.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: pingdotgg/t3code
+          ref: ${{ needs.check.outputs.sha }}
+
+      - name: Drop checkout credentials
+        uses: ./.github/actions/drop-checkout-credentials
+
+      - name: Select Xcode 27.1
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.1.app/Contents/Developer
+          xcodebuild -version
+
+      # Must run before prepare:native so NITRO_BUN_BINARY resolves to this runner's bun.
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Setup dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=@t3tools/mobile-nitro...
+          save-pnpm-store: false
+
+      - name: Prepare native iOS project
+        run: vp run --filter @t3tools/mobile-nitro prepare:native
+
+      # Ad-hoc signed like upstream's TestFlight archive; Feather or Sideloadly re-sign it.
+      - name: Archive
+        run: |
+          team_id=ARK85ZXQ4Z
+          xcodebuild archive \
+            -project apps/mobile-nitro/ios/ReactNitro.xcodeproj \
+            -scheme ReactNitro \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$RUNNER_TEMP/ReactNitro.xcarchive" \
+            -clonedSourcePackagesDirPath "$PWD/apps/mobile-nitro/.nitro/ios/SourcePackages" \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="-" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            PROVISIONING_PROFILE_REQUIRED=NO \
+            PROVISIONING_PROFILE_SUPPORTED=NO \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            CODE_SIGNING_REQUIRED=NO \
+            DEVELOPMENT_TEAM="$team_id" \
+            AppIdentifierPrefix="${team_id}." \
+            MARKETING_VERSION="1.0.$BUILD" \
+            CURRENT_PROJECT_VERSION="$BUILD"
+
+      - name: Package IPA
+        run: |
+          out="$RUNNER_TEMP/out"
+          mkdir -p "$out/Payload"
+          cp -R "$RUNNER_TEMP"/ReactNitro.xcarchive/Products/Applications/*.app "$out/Payload/"
+          (cd "$out" && zip -qry "T3CodeNitro-1.0.$BUILD.ipa" Payload)
+          icon="$(ls -S "$out"/Payload/*.app/AppIcon*.png 2>/dev/null | head -1 || true)"
+          if [ -n "$icon" ]; then cp "$icon" "$out/icon.png"; fi
+          rm -rf "$out/Payload"
+          ls -la "$out"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipa
+          path: ${{ runner.temp }}/out/*
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUILD: ${{ needs.check.outputs.build }}
+      SHA: ${{ needs.check.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: ipa
+          path: out
+
+      - name: Publish release
+        run: |
+          ipa="out/T3CodeNitro-1.0.$BUILD.ipa"
+          gh release delete "build-$BUILD" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "build-$BUILD" "$ipa" \
+            --title "T3 Code Nitro 1.0.$BUILD" \
+            --notes "Unsigned build of apps/mobile-nitro at pingdotgg/t3code@$SHA."
+
+      - name: Update Feather source
+        run: |
+          base="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main"
+          if [ -f out/icon.png ]; then cp out/icon.png icon.png; fi
+          icon_url=""
+          if [ -f icon.png ]; then icon_url="$base/icon.png"; fi
+          ipa="out/T3CodeNitro-1.0.$BUILD.ipa"
+          jq \
+            --arg version "1.0.$BUILD" \
+            --arg build "$BUILD" \
+            --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg notes "pingdotgg/t3code@${SHA::7}" \
+            --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/build-$BUILD/T3CodeNitro-1.0.$BUILD.ipa" \
+            --argjson size "$(stat -c %s "$ipa")" \
+            --arg icon "$icon_url" \
+            '.apps[0] as $old | .apps = [{
+              name: "T3 Code Nitro",
+              bundleIdentifier: "com.t3tools.nitrotrial",
+              developerName: "T3 Tools (unofficial build)",
+              subtitle: "T3 Code on Nitro UI (trial)",
+              localizedDescription: "Unofficial unsigned build of the Nitro UI trial app from pingdotgg/t3code. Push notifications and universal links need T3 Tools'"'"' signing and do not work.",
+              category: "developer",
+              iconURL: (if $icon == "" then null else $icon end),
+              versions: ([{
+                version: $version,
+                buildVersion: $build,
+                date: $date,
+                localizedDescription: $notes,
+                downloadURL: $url,
+                size: $size,
+                minOSVersion: "17.0"
+              }] + (($old.versions // []) | map(select(.version != $version))))[:10]
+            } | with_entries(select(.value != null))]' \
+            source.json > source.json.new
+          mv source.json.new source.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add source.json icon.png 2>/dev/null || git add source.json
+          git commit -m "Build 1.0.$BUILD"
+          git push
