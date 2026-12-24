@@ -3,5 +3,26 @@
   "identifier": "io.github.nichokas.t3code-nitro-ipa",
   "subtitle": "Unsigned IPAs of T3 Code's Nitro UI trial app",
   "website": "https://github.com/Nichokas/t3code-nitro-ipa",
-  "apps": []
+  "apps": [
+    {
+      "name": "T3 Code Nitro",
+      "bundleIdentifier": "com.t3tools.nitrotrial",
+      "developerName": "T3 Tools (unofficial build)",
+      "subtitle": "T3 Code on Nitro UI (trial)",
+      "localizedDescription": "Unofficial unsigned build of the Nitro UI trial app from pingdotgg/t3code. Push notifications and universal links need T3 Tools' signing and do not work.",
+      "category": "developer",
+      "iconURL": "https://raw.githubusercontent.com/Nichokas/t3code-nitro-ipa/main/icon.png",
+      "versions": [
+        {
+          "version": "1.0.23409",
+          "buildVersion": "23409",
+          "date": "2026-12-24T23:44:44Z",
+          "localizedDescription": "pingdotgg/t3code@01468ea",
+          "downloadURL": "https://github.com/Nichokas/t3code-nitro-ipa/releases/download/build-23409/T3CodeNitro-1.0.23409.ipa",
+          "size": 40000979,
+          "minOSVersion": "17.0"
+        }
+      ]
+    }
+  ]
 }
