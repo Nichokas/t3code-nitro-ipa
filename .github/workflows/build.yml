@@ -22,8 +22,8 @@ concurrency:
 
 jobs:
   check:
-    # macOS minutes are free only on public repositories.
-    if: ${{ !github.event.repository.private }}
+    # macOS minutes are free only on public repositories, so a private repo builds only on demand.
+    if: ${{ !github.event.repository.private || github.event_name != 'schedule' }}
     runs-on: ubuntu-latest
     outputs:
       sha: ${{ steps.pick.outputs.sha }}
