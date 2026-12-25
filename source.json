@@ -14,6 +14,15 @@
       "iconURL": "https://raw.githubusercontent.com/Nichokas/t3code-nitro-ipa/main/icon.png",
       "versions": [
         {
+          "version": "1.0.23539",
+          "buildVersion": "23539",
+          "date": "2026-12-25T15:22:34Z",
+          "localizedDescription": "pingdotgg/t3code@8ac4eb3",
+          "downloadURL": "https://github.com/Nichokas/t3code-nitro-ipa/releases/download/build-23539/T3CodeNitro-1.0.23539.ipa",
+          "size": 39723537,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.0.23466",
           "buildVersion": "23466",
           "date": "2026-12-25T06:58:09Z",
