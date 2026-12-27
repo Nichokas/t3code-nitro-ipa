@@ -14,6 +14,15 @@
       "iconURL": "https://raw.githubusercontent.com/Nichokas/t3code-nitro-ipa/main/icon.png",
       "versions": [
         {
+          "version": "1.0.24126",
+          "buildVersion": "24126",
+          "date": "2026-12-27T19:27:48Z",
+          "localizedDescription": "pingdotgg/t3code@702b88e",
+          "downloadURL": "https://github.com/Nichokas/t3code-nitro-ipa/releases/download/build-24126/T3CodeNitro-1.0.24126.ipa",
+          "size": 40351740,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.0.24072",
           "buildVersion": "24072",
           "date": "2026-12-27T14:04:35Z",
@@ -92,15 +101,6 @@
           "localizedDescription": "pingdotgg/t3code@8ac4eb3",
           "downloadURL": "https://github.com/Nichokas/t3code-nitro-ipa/releases/download/build-23539/T3CodeNitro-1.0.23539.ipa",
           "size": 39723537,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.0.23466",
-          "buildVersion": "23466",
-          "date": "2026-12-25T06:58:09Z",
-          "localizedDescription": "pingdotgg/t3code@f479731",
-          "downloadURL": "https://github.com/Nichokas/t3code-nitro-ipa/releases/download/build-23466/T3CodeNitro-1.0.23466.ipa",
-          "size": 40002102,
           "minOSVersion": "17.0"
         }
       ]
